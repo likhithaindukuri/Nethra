@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Unregistered visitors{% endblock %}
+{% block heading %}Unregistered visitors{% endblock %}
+{% block sub %}<p class="lede">People the cameras saw but who are not registered. Each one keeps an ID, so repeat visits are grouped and can be searched by photo.</p>{% endblock %}
+{% block actions %}<a class="btn ghost" href="{{ url_for('search') }}">{{ icon('search', 17) }} Find by photo</a>{% endblock %}
+{% block content %}
+{% if visitors %}
+<div class="visitor-grid">
+  {% for v in visitors %}
+  <a class="visitor" href="{{ url_for('visitor_profile', visitor_id=v.visitor_id) }}">
+    <div class="visitor-photo">
+      {% if v.thumb_key %}<img src="{{ url_for('media', key=v.thumb_key) }}" alt="Visitor {{ v.visitor_id }}" loading="lazy">{% else %}<span>{{ icon('visitors', 34) }}</span>{% endif %}
+      <span class="visitor-id">{{ v.visitor_id }}</span>
+    </div>
+    <div class="visitor-info">
+      <b>{{ v.events }} sighting{{ '' if v.events == 1 else 's' }}</b>
+      <span class="small muted">Last seen {{ v.last_seen_at|day|lower if v.last_seen_at|day in ('Today', 'Yesterday') else v.last_seen_at|day }}, {{ v.last_seen_at|clock }}</span>
+      <span class="small muted">{{ icon('pin', 13) }} {{ v.last_location or 'Location not recorded' }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  {{ icon('visitors', 40) }}
+  <p><b>No unregistered visitors yet.</b><br>When the camera sees someone who is not registered, they are listed here with a visitor ID.</p>
+</div>
+{% endif %}
+{% endblock %}

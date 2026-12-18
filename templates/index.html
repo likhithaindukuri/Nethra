@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, who, badge, place, avatar %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block sub %}<p class="lede" id="today-line">{{ stats.entries_today }} recognised and {{ stats.unknown_today }} unregistered {{ 'sighting' if stats.unknown_today == 1 else 'sightings' }} today.</p>{% endblock %}
+{% block actions %}
+  <a class="btn ghost" href="{{ url_for('search') }}">{{ icon('search', 17) }} Find by photo</a>
+  <a class="btn" href="{{ url_for('register') }}">{{ icon('register', 17) }} Register a person</a>
+{% endblock %}
+{% block content %}
+<section class="numbers" aria-label="Today at a glance">
+  <a href="{{ url_for('logs', event_type='entry') }}" class="num"><b id="s-entries">{{ stats.entries_today }}</b><span>Recognised entries today</span></a>
+  <a href="{{ url_for('logs', event_type='unknown') }}" class="num is-bad"><b id="s-unknown">{{ stats.unknown_today }}</b><span>Unregistered sightings today</span></a>
+  <a href="{{ url_for('people') }}" class="num"><b id="s-persons">{{ stats.persons }}</b><span>Registered people</span></a>
+  <a href="{{ url_for('visitors') }}" class="num"><b id="s-visitors">{{ stats.visitors }}</b><span>Visitors being tracked</span></a>
+</section>
+
+<section class="split">
+  <div class="panel monitor">
+    <div class="panel-head">
+      <h2>{{ icon('camera') }} {{ camera_id }} <span class="muted">· {{ camera_location }}</span></h2>
+      <span class="pill" id="live-state">Checking…</span>
+    </div>
+    <div class="screen">
+      <img id="live" alt="Live camera with recognition boxes" hidden>
+      <div class="screen-off" id="offline">
+        {{ icon('camera', 34) }}
+        <p><b>Camera offline</b><br>Start recognition with <code>python live.py</code></p>
+      </div>
+      <span class="rec" id="rec" hidden>Live</span>
+    </div>
+    <p class="legend"><span class="key ok"></span> Registered <span class="key bad"></span> Unregistered <span class="key wait"></span> Checking</p>
+  </div>
+
+  <div class="panel feed">
+    <div class="panel-head">
+      <h2>Latest activity</h2>
+      <a href="{{ url_for('logs') }}" class="small">All logs</a>
+    </div>
+    <ol class="feed-list" id="feed">
+      {% for l in logs %}
+      <li class="{{ 'is-ok' if l.event_type == 'entry' else 'is-bad' }}">
+        {% if l.snapshot_key %}<img class="feed-snap" src="{{ url_for('media', key=l.snapshot_key) }}" alt="">{% else %}<span class="feed-snap blank">{{ icon('people' if l.person_id else 'visitors', 18) }}</span>{% endif %}
+        <div class="feed-txt">
+          <div class="feed-who">{{ who(l) }}</div>
+          <div class="feed-where small muted">{{ place(l) }}</div>
+        </div>
+        <time class="feed-time" datetime="{{ l.created_at }}"><b>{{ l.created_at|clock }}</b><small>{{ l.created_at|day }}</small></time>
+      </li>
+      {% else %}
+      <li class="empty">No activity yet. When someone passes the camera, they appear here.</li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const img = document.getElementById('live'), off = document.getElementById('offline');
+  const state = document.getElementById('live-state'), rec = document.getElementById('rec');
+  function frame() {
+    const probe = new Image();
+    probe.onload = () => { img.src = probe.src; img.hidden = false; off.hidden = true; rec.hidden = false;
+                           state.textContent = 'Live'; state.className = 'pill on'; };
+    probe.onerror = () => { img.hidden = true; off.hidden = false; rec.hidden = true;
+                            state.textContent = 'Offline'; state.className = 'pill'; };
+    probe.src = '{{ url_for("live_frame") }}?t=' + Date.now();
+  }
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let lastTop = {{ (logs[0].log_id if logs else 0) }};
+  async function feed() {
+    try {
+      const r = await fetch('{{ url_for("api_recent") }}'); if (!r.ok) return;
+      const d = await r.json();
+      for (const [id, k] of [['s-entries','entries_today'],['s-unknown','unknown_today'],['s-persons','persons'],['s-visitors','visitors']])
+        document.getElementById(id).textContent = d.stats[k];
+      document.getElementById('today-line').textContent =
+        `${d.stats.entries_today} recognised and ${d.stats.unknown_today} unregistered ${d.stats.unknown_today == 1 ? 'sighting' : 'sightings'} today.`;
+      if (!d.logs.length || d.logs[0].log_id === lastTop) return;
+      const fresh = d.logs[0].log_id;
+      const html = d.logs.map(l => {
+        const ok = l.event_type === 'entry';
+        const name = l.person_id ? esc(l.person_name) + (ok ? '' : ' <span class="muted small">(identified later)</span>')
+                   : l.visitor_id ? 'Visitor ' + esc(l.visitor_id) : '<span class="muted">Unregistered person</span>';
+        const who = l.link ? `<a href="${l.link}">${name}</a>` : name;
+        const snap = l.snapshot_url ? `<img class="feed-snap" src="${l.snapshot_url}" alt="">` : `<span class="feed-snap blank"></span>`;
+        return `<li class="${ok ? 'is-ok' : 'is-bad'}${l.log_id > lastTop ? ' new' : ''}">${snap}
+          <div class="feed-txt"><div class="feed-who">${who}</div>
+          <div class="feed-where small muted">${esc(l.location || 'Location not recorded')} <span class="muted">(${esc(l.camera_id)})</span></div></div>
+          <time class="feed-time"><b>${l.clock}</b><small>${l.day}</small></time></li>`;
+      }).join('');
+      document.getElementById('feed').innerHTML = html;
+      lastTop = fresh;
+    } catch (e) { /* keep showing the last data */ }
+  }
+  frame(); setInterval(frame, 700); setInterval(feed, 3000);
+})();
+</script>
+{% endblock %}

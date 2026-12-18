@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest>=7
+scikit-image>=0.21   # sample face photo used by the self-test and tests

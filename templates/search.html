@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, avatar, timeline_rail, summary_strip %}
+{% block title %}Find by photo{% endblock %}
+{% block heading %}Find a person by photo{% endblock %}
+{% block sub %}<p class="lede">Upload a photo to see who it is and every place and time the cameras saw them. Works for registered people and unregistered visitors.</p>{% endblock %}
+{% block content %}
+<section class="search-layout">
+  <form class="panel search-form" method="post" enctype="multipart/form-data" id="search-form">
+    <div class="dropzone" data-dropzone>
+      <input type="file" name="photo" id="photo" accept="image/*" required>
+      <label for="photo" class="dz-label">
+        {{ icon('upload', 30) }}
+        <b>Choose a photo</b>
+        <span class="small muted">or drag it here. A clear, front-facing face works best.</span>
+      </label>
+      <div class="dz-preview"></div>
+    </div>
+    <button class="btn full" type="submit" id="search-btn">{{ icon('search', 17) }} Search</button>
+    <p class="small muted">The uploaded photo is only used for this search and is not saved.</p>
+
+    {% if result %}
+    <div class="query">
+      <img src="data:image/jpeg;base64,{{ result.query_face }}" alt="Face found in your photo">
+      <p class="small">Face used for the search{% if result.faces_found > 1 %}<br><span class="warn-text">{{ result.faces_found }} faces were in the photo; the largest was used.</span>{% endif %}</p>
+    </div>
+    {% endif %}
+  </form>
+
+  <div class="search-out">
+    {% if not result %}
+      <div class="panel how">
+        <h2>How the search works</h2>
+        <ol class="how-steps">
+          <li><b>Face matched</b> against everyone registered, and against every unregistered visitor the cameras have tracked.</li>
+          <li><b>Identity shown</b> with how closely it matches.</li>
+          <li><b>Movement listed</b>: each camera sighting with its place, date and time, newest first.</li>
+        </ol>
+      </div>
+    {% elif not result.match %}
+      <div class="panel verdict none">
+        <div class="verdict-head">
+          <span class="verdict-icon">{{ icon('alert', 26) }}</span>
+          <div><h2>No match found</h2>
+          <p class="muted">This face is not registered and has not been tracked by any camera.</p></div>
+        </div>
+        {% if result.candidates %}
+          <p class="small muted">Closest faces (all below the {{ (result.threshold * 100)|round|int }}% match level):</p>
+          <ul class="cands">{% for c in result.candidates[:3] %}<li><span>{{ c.label }}</span><meter min="0" max="100" value="{{ c.percent }}"></meter><b>{{ c.percent }}%</b></li>{% endfor %}</ul>
+        {% endif %}
+        <div class="row-actions"><a class="btn" href="{{ url_for('register', tab='photo') }}">{{ icon('register', 17) }} Register this person from a photo</a></div>
+      </div>
+    {% else %}
+      {% set m = result.match %}
+      {% set p = result.profile %}
+      <div class="panel verdict {{ 'is-ok' if m.kind == 'person' else 'is-bad' }}">
+        <div class="verdict-head">
+          {{ avatar(p.thumb_key, p.name if m.kind == 'person' else None, 'lg', m.kind != 'person') }}
+          <div class="verdict-name">
+            <span class="badge {{ 'ok' if m.kind == 'person' else 'bad' }}">{{ 'Registered person' if m.kind == 'person' else 'Unregistered visitor' }}</span>
+            <h2>{{ p.name if m.kind == 'person' else 'Visitor ' ~ p.visitor_id }}</h2>
+            <p class="muted small">{{ p.person_id if m.kind == 'person' else 'Tracked automatically since ' ~ ((p.first_seen_at|day|lower) if (p.first_seen_at|day) in ('Today', 'Yesterday') else (p.first_seen_at|day)) }}</p>
+          </div>
+          <div class="score" style="--p: {{ m.percent }}">
+            <b>{{ m.percent }}%</b><span>match</span>
+          </div>
+        </div>
+        {% if result.summary %}{{ summary_strip(result.summary) }}{% endif %}
+        <div class="row-actions">
+          {% if m.kind == 'person' %}
+            <a class="btn ghost" href="{{ url_for('person_profile', person_id=p.person_id) }}">Open profile</a>
+          {% else %}
+            <a class="btn ghost" href="{{ url_for('visitor_profile', visitor_id=p.visitor_id) }}">Open visitor</a>
+            <a class="btn" href="{{ url_for('visitor_profile', visitor_id=p.visitor_id) }}#register">{{ icon('register', 17) }} Register this visitor</a>
+          {% endif %}
+        </div>
+        {% set others = result.candidates[1:4]|selectattr('is_match')|list %}
+        {% if others %}<p class="small warn-text">Also similar: {% for c in others %}{{ c.label }} ({{ c.percent }}%){{ ', ' if not loop.last }}{% endfor %}. Check the snapshots below.</p>{% endif %}
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>{{ icon('clock') }} Where and when</h2><span class="muted small">{{ result.logs|length }} sighting{{ '' if result.logs|length == 1 else 's' }}</span></div>
+        {% if result.logs %}{{ timeline_rail(result.logs) }}{% else %}<div class="empty-state slim"><p>Registered, but not seen by any camera yet.</p></div>{% endif %}
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('search-form').addEventListener('submit', () => {
+  const b = document.getElementById('search-btn'); b.disabled = true; b.classList.add('busy'); b.lastChild.textContent = ' Searching…';
+});
+</script>
+{% endblock %}

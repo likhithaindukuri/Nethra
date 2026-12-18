@@ -1,0 +1,91 @@
+{# Shared pieces: icons, avatars, event badges and the where-and-when timeline. #}
+
+{% macro icon(name, size=18) -%}
+<svg class="ico" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'overview' -%}<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>
+{%- elif name == 'people' -%}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>
+{%- elif name == 'register' -%}<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3.3-5.5 6.5-5.5 1.3 0 2.5.3 3.5.9"/><path d="M18.5 14v7M15 17.5h7"/>
+{%- elif name == 'search' -%}<rect x="3" y="4" width="11" height="13" rx="1.5"/><circle cx="8.5" cy="9" r="2.2"/><path d="M5.5 15c.6-1.5 1.6-2.2 3-2.2s2.4.7 3 2.2"/><circle cx="17" cy="16" r="3.2"/><path d="m19.4 18.4 2.1 2.1"/>
+{%- elif name == 'visitors' -%}<circle cx="12" cy="8" r="3.5"/><path d="M5.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M11 6.6h2M12 9.6v.1" stroke-width="2"/>
+{%- elif name == 'logs' -%}<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+{%- elif name == 'camera' -%}<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h9A1.5 1.5 0 0 1 15 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 15.5z"/><path d="m15 10.5 5.2-3v9l-5.2-3"/>
+{%- elif name == 'upload' -%}<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>
+{%- elif name == 'pin' -%}<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>
+{%- elif name == 'clock' -%}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+{%- elif name == 'trash' -%}<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13"/>
+{%- elif name == 'download' -%}<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 18.5h16"/>
+{%- elif name == 'logout' -%}<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 16l-4-4 4-4M6 12h10"/>
+{%- elif name == 'check' -%}<path d="m5 12.5 4.5 4.5L19 7.5"/>
+{%- elif name == 'alert' -%}<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1" stroke-width="2.2"/>
+{%- elif name == 'link' -%}<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro avatar(key=None, name=None, size='md', visitor=False) -%}
+<span class="avatar avatar-{{ size }}{% if visitor %} is-visitor{% endif %}">
+  {%- if key %}<img src="{{ url_for('media', key=key) }}" alt="" loading="lazy">{% else %}<span>{{ name|initials if not visitor else '?' }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro who(l, link=True) -%}
+{%- if l.person_id -%}
+  {% if link %}<a href="{{ url_for('person_profile', person_id=l.person_id) }}">{{ l.person_name }}</a>{% else %}{{ l.person_name }}{% endif %}
+  {%- if l.event_type == 'unknown' %} <span class="muted small">(identified later)</span>{% endif %}
+{%- elif l.visitor_id -%}
+  {% if link %}<a href="{{ url_for('visitor_profile', visitor_id=l.visitor_id) }}">Visitor {{ l.visitor_id }}</a>{% else %}Visitor {{ l.visitor_id }}{% endif %}
+{%- else -%}
+  <span class="muted">Unregistered person</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro badge(l) -%}
+{%- if l.event_type == 'entry' -%}<span class="badge ok">Recognised</span>
+{%- else -%}<span class="badge bad">Unregistered</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro place(l) -%}
+{{ l.location or 'Location not recorded' }} <span class="muted">({{ l.camera_id }})</span>
+{%- endmacro %}
+
+{# The where-and-when rail used on profiles and search results. #}
+{% macro timeline_rail(logs) -%}
+<ol class="rail">
+  {% set ns = namespace(day=None) %}
+  {% for l in logs %}
+    {% set d = l.created_at|day %}
+    {% if d != ns.day %}<li class="rail-day">{{ d }}</li>{% set ns.day = d %}{% endif %}
+    <li class="rail-item {{ 'is-ok' if l.event_type == 'entry' else 'is-bad' }}">
+      <time class="rail-time" datetime="{{ l.created_at }}">{{ l.created_at|clock }}</time>
+      <span class="rail-dot" aria-hidden="true"></span>
+      <div class="rail-body">
+        <div class="rail-place">{{ icon('pin', 15) }} {{ place(l) }}</div>
+        <div class="rail-meta">
+          {{ badge(l) }}
+          {% if l.similarity is not none %}<span class="muted small">match {{ (l.similarity * 100)|round|int }}%</span>{% endif %}
+          <span class="muted small">track #{{ l.track_id }}</span>
+        </div>
+      </div>
+      {% if l.snapshot_key %}
+        <a class="rail-snap" href="{{ url_for('media', key=l.snapshot_key) }}" target="_blank" rel="noopener">
+          <img src="{{ url_for('media', key=l.snapshot_key) }}" alt="Snapshot at {{ l.created_at|clock }}" loading="lazy">
+        </a>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{% macro summary_strip(summary) -%}
+<dl class="facts">
+  <div><dt>Sightings</dt><dd>{{ summary.sightings }}</dd></div>
+  <div><dt>Last seen</dt><dd>{{ summary.last_seen|day }}, {{ summary.last_seen|clock }}</dd></div>
+  <div><dt>Last place</dt><dd>{{ summary.last_place }}</dd></div>
+  <div><dt>First seen</dt><dd>{{ summary.first_seen|day }}, {{ summary.first_seen|clock }}</dd></div>
+</dl>
+{% if summary.places|length > 1 %}
+<div class="places">
+  {% for p, n in summary.places %}<span class="place-chip">{{ icon('pin', 13) }} {{ p }} <b>{{ n }}</b></span>{% endfor %}
+</div>
+{% endif %}
+{%- endmacro %}

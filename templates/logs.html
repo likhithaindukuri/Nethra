@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, who, badge, place %}
+{% block title %}Entry logs{% endblock %}
+{% block heading %}Entry logs{% endblock %}
+{% block sub %}<p class="lede">Every recognised entry and unregistered sighting, newest first. Stored in <code>data/cctv.db</code>.</p>{% endblock %}
+{% block actions %}<a class="btn ghost" href="{{ url_for('logs_csv', **request.args) }}">{{ icon('download', 17) }} Export CSV</a>{% endblock %}
+{% block content %}
+<form class="panel filters" method="get">
+  <label>Date <input type="date" name="date" value="{{ filters.date or '' }}"></label>
+  <label>Registered person
+    <select name="person_id"><option value="">Anyone</option>
+      {% for p in people %}<option value="{{ p.person_id }}" {{ 'selected' if filters.person_id == p.person_id }}>{{ p.name }}</option>{% endfor %}
+    </select></label>
+  <label>Visitor
+    <select name="visitor_id"><option value="">Any</option>
+      {% for v in visitors %}<option value="{{ v.visitor_id }}" {{ 'selected' if filters.visitor_id == v.visitor_id }}>{{ v.visitor_id }}{{ ' (now registered)' if v.status == 'registered' }}</option>{% endfor %}
+    </select></label>
+  <label>Event
+    <select name="event_type"><option value="">All</option>
+      <option value="entry" {{ 'selected' if filters.event_type == 'entry' }}>Recognised</option>
+      <option value="unknown" {{ 'selected' if filters.event_type == 'unknown' }}>Unregistered</option>
+    </select></label>
+  <label>Camera <input name="camera_id" value="{{ filters.camera_id or '' }}" placeholder="Any" size="8"></label>
+  <div class="filter-btns">
+    <button class="btn" type="submit">Apply</button>
+    {% if request.args %}<a class="btn ghost" href="{{ url_for('logs') }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+<div class="panel flush">
+  <table class="table logs-table">
+    <thead><tr><th>When</th><th>Who</th><th>Event</th><th>Where</th><th class="num-col">Match</th><th>Snapshot</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+      <tr>
+        <td class="when"><b>{{ l.created_at|clock }}</b><small class="muted">{{ l.created_at|day }}</small></td>
+        <td>{{ who(l) }}</td>
+        <td>{{ badge(l) }}</td>
+        <td>{{ place(l) }}</td>
+        <td class="num-col">{{ ((l.similarity * 100)|round|int ~ '%') if l.similarity is not none else '' }}</td>
+        <td>{% if l.snapshot_key %}<a href="{{ url_for('media', key=l.snapshot_key) }}" target="_blank" rel="noopener"><img class="snap" src="{{ url_for('media', key=l.snapshot_key) }}" alt="Snapshot" loading="lazy"></a>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="empty">No events match these filters.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if logs|length == 500 %}<p class="small muted">Showing the latest 500 events. Export CSV for everything.</p>{% endif %}
+{% endblock %}

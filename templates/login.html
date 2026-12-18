@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block heading %}Log in{% endblock %}
+{% block content %}
+<form class="panel stack narrow" method="post">
+  <p class="muted">Enter the dashboard password set in <code>.env</code>.</p>
+  <label>Password <input type="password" name="password" autofocus required></label>
+  <button class="btn full" type="submit">Log in</button>
+</form>
+{% endblock %}

@@ -1,0 +1,7 @@
+opencv-python>=4.8           # on a headless Linux server use opencv-python-headless instead
+numpy>=1.24
+flask>=3.0
+python-dotenv>=1.0
+cryptography>=41
+mss>=9                      # fast screen capture for --source screen (Pillow is the fallback)
+pillow>=10

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, avatar %}
+{% block title %}Registered people{% endblock %}
+{% block heading %}Registered people{% endblock %}
+{% block sub %}<p class="lede">{{ people|length }} {{ 'person' if people|length == 1 else 'people' }} the cameras recognise by name.</p>{% endblock %}
+{% block actions %}
+  <form class="searchbox" method="get">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search by name or ID" aria-label="Search people">
+  </form>
+  <a class="btn" href="{{ url_for('register') }}">{{ icon('register', 17) }} Register a person</a>
+{% endblock %}
+{% block content %}
+{% if people %}
+<div class="panel flush">
+  <table class="table people-table">
+    <thead><tr><th>Person</th><th>Registered with</th><th class="num-col">Face samples</th><th class="num-col">Sightings</th><th>Last seen</th><th class="act-col"><span class="sr">Actions</span></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td>
+          <a class="person-cell" href="{{ url_for('person_profile', person_id=p.person_id) }}">
+            {{ avatar(p.thumb_key, p.name) }}
+            <span><b>{{ p.name }}</b><small class="muted">{{ p.person_id }}, registered {{ p.created_at|day|lower if p.created_at|day in ('Today', 'Yesterday') else p.created_at|day }}</small></span>
+          </a>
+        </td>
+        <td><span class="tag tag-{{ p.reg_method or 'camera' }}">{{ reg_methods.get(p.reg_method or 'camera', p.reg_method) }}</span></td>
+        <td class="num-col">{{ p.samples }}</td>
+        <td class="num-col">{{ p.sightings }}</td>
+        <td>{% if p.last_seen %}{{ p.last_seen|day }}, {{ p.last_seen|clock }}{% else %}<span class="muted">Not seen yet</span>{% endif %}</td>
+        <td class="act-col">
+          <a class="btn small ghost" href="{{ url_for('person_profile', person_id=p.person_id) }}">Timeline</a>
+          <form method="post" action="{{ url_for('delete_person', person_id=p.person_id) }}"
+                onsubmit="return confirm('Delete {{ p.name|e }} and all their face data?');">
+            <button class="btn small danger-ghost" type="submit" aria-label="Delete {{ p.name }}">{{ icon('trash', 15) }}</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif q %}
+<div class="empty-state"><p>No one matches “{{ q }}”.</p><a class="btn ghost" href="{{ url_for('people') }}">Show everyone</a></div>
+{% else %}
+<div class="empty-state">
+  {{ icon('people', 40) }}
+  <p><b>No one is registered yet.</b><br>Register people in front of the camera, or from a passport-size photo.</p>
+  <a class="btn" href="{{ url_for('register') }}">Register a person</a>
+</div>
+{% endif %}
+{% endblock %}

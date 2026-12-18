@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Register a person{% endblock %}
+{% block heading %}Register a person{% endblock %}
+{% block sub %}<p class="lede">Register someone in front of the camera, or from a passport-size photo if they are not here.</p>{% endblock %}
+{% block content %}
+<nav class="tabs" aria-label="Registration method">
+  <a href="{{ url_for('register', tab='camera') }}" class="{{ 'on' if tab != 'photo' }}" {% if tab != 'photo' %}aria-current="page"{% endif %}>{{ icon('camera', 17) }} In front of the camera</a>
+  <a href="{{ url_for('register', tab='photo') }}" class="{{ 'on' if tab == 'photo' }}" {% if tab == 'photo' %}aria-current="page"{% endif %}>{{ icon('upload', 17) }} From a passport photo</a>
+</nav>
+
+{% if tab != 'photo' %}
+<form class="reg-grid" method="post" action="{{ url_for('register') }}" enctype="multipart/form-data" id="regform">
+  <div class="panel">
+    <div class="panel-head"><h2>Face capture</h2><span class="muted small">4 photos, taken automatically</span></div>
+    <div class="guide">
+      <div class="stage" id="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <svg id="overlay" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <path id="mask" fill="rgba(0,0,0,.45)" fill-rule="evenodd"></path>
+          <ellipse id="oval" fill="none" stroke-width="5" stroke-dasharray="14 10"></ellipse>
+        </svg>
+        <div class="arrow" id="arrow" hidden></div>
+        <div class="flashbox" id="flashbox"></div>
+        <div class="stage-idle" id="idle">
+          <button type="button" class="btn" id="startcam">{{ icon('camera', 17) }} Start camera</button>
+          <small>Sit facing the camera in good light. Only one person in view.</small>
+        </div>
+      </div>
+
+      <div class="prompt" id="prompt" aria-live="polite">
+        <strong id="prompt-main">Press “Start camera” to begin</strong>
+        <span id="prompt-hint" class="muted"></span>
+      </div>
+
+      <ol class="steps" id="steps">
+        {% for s in steps %}
+        <li data-step="{{ s }}"><div class="shot"><span>{{ loop.index }}</span></div>{{ s|capitalize }}</li>
+        {% endfor %}
+      </ol>
+
+      <div class="row">
+        <button type="button" class="btn ghost small" id="restart" hidden>Start over</button>
+        <label class="check inline"><input type="checkbox" id="voice" checked> Speak instructions</label>
+        <span class="muted small" id="debug"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel stack details-col">
+    <div class="panel-head"><h2>Person details</h2></div>
+    <label>Full name
+      <input name="name" required maxlength="100" value="{{ form.name }}" autocomplete="off" placeholder="As it should appear in the logs">
+    </label>
+    <label><span>Consent note<span class="opt">optional</span></span>
+      <input name="note" maxlength="200" value="{{ form.note }}" placeholder="e.g. signed form, 11 Nov 2026">
+    </label>
+    <label class="check"><input type="checkbox" name="consent" required>
+      This person has agreed to have their face registered and recognised by this system.</label>
+    <label class="check"><input type="checkbox" name="allow_duplicate">
+      Allow even if the face matches someone already registered</label>
+    <details class="alt-upload">
+      <summary>Upload several photos instead</summary>
+      <label class="upload">Choose at least {{ min_samples }} photos of the person
+        <input type="file" name="images" id="files" accept="image/*" multiple>
+      </label>
+    </details>
+    <button class="btn full" type="submit" id="submit">{{ icon('check', 17) }} Register</button>
+  </div>
+</form>
+{% else %}
+<form class="reg-grid" method="post" action="{{ url_for('register_photo') }}" enctype="multipart/form-data" id="photoform">
+  <div class="panel">
+    <div class="panel-head"><h2>Passport-size photo</h2><span class="muted small">1 photo is enough, up to 5 is better</span></div>
+    <div class="dropzone tall" data-dropzone id="photo-zone">
+      <input type="file" name="photos" id="photos" accept="image/*" multiple required>
+      <label for="photos" class="dz-label">
+        {{ icon('upload', 34) }}
+        <b>Choose a photo</b>
+        <span class="small muted">or drag it here. JPG or PNG, face clearly visible, looking at the camera.</span>
+      </label>
+      <div class="dz-preview"></div>
+    </div>
+    <ul class="photo-checks" id="photo-checks" aria-live="polite"></ul>
+    <ul class="tips small muted">
+      <li>Plain background, even lighting, no sunglasses or face covering.</li>
+      <li>One person in the photo. Scans of ID photos work if the face is sharp.</li>
+      <li>The person will be recognised as soon as they pass a camera.</li>
+    </ul>
+  </div>
+
+  <div class="panel stack details-col">
+    <div class="panel-head"><h2>Person details</h2></div>
+    <label>Full name
+      <input name="name" required maxlength="100" value="{{ form.name }}" autocomplete="off" placeholder="As it should appear in the logs">
+    </label>
+    <label><span>Consent note<span class="opt">optional</span></span>
+      <input name="note" maxlength="200" value="{{ form.note }}" placeholder="e.g. photo provided by HR with consent">
+    </label>
+    <label class="check"><input type="checkbox" name="consent" required>
+      This person has agreed to have their face registered and recognised by this system.</label>
+    <label class="check"><input type="checkbox" name="allow_duplicate">
+      Allow even if the face matches someone already registered</label>
+    <button class="btn full" type="submit" id="photo-submit">{{ icon('check', 17) }} Register from photo</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if tab != 'photo' %}
+<script>
+(function () {
+  const STEPS = {{ steps|tojson }};
+  const PROMPTS = {{ prompts|tojson }};
+  const OVAL = {{ oval|tojson }};
+  const CHECK_URL = '{{ url_for("api_face_check") }}';
+  const HOLD = 2;           // consecutive good frames needed before a photo is taken
+  const ARROWS = { left: '←', right: '→', up: '↑' };  // view is mirrored, so the user's left is screen-left
+
+  const $ = id => document.getElementById(id);
+  const video = $('video'), overlay = $('overlay'), oval = $('oval'), mask = $('mask');
+  const main = $('prompt-main'), hint = $('prompt-hint'), arrow = $('arrow');
+  const voice = $('voice'), fileInput = $('files');
+
+  let stream = null, running = false, stepIdx = 0, held = 0, baseline = null, pauseUntil = 0;
+  let captured = {}, lastHint = '', hintSince = 0, lastSpokenAt = 0;
+  const canvas = document.createElement('canvas');
+
+  function say(text) {
+    if (!voice.checked || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.0;
+    speechSynthesis.speak(u);
+    lastSpokenAt = Date.now();
+  }
+
+  function setOval(state) {  // 'idle' | 'bad' | 'good'
+    oval.setAttribute('stroke', state === 'good' ? '#2ecc71' : state === 'bad' ? '#f5b041' : '#ffffff');
+    oval.setAttribute('stroke-dasharray', state === 'good' ? '' : '14 10');
+  }
+
+  function layoutOverlay() {
+    const W = video.videoWidth || 1280, H = video.videoHeight || 720;
+    overlay.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const cx = OVAL.cx * W, cy = OVAL.cy * H, rx = OVAL.rx_h * H, ry = OVAL.ry_h * H;
+    oval.setAttribute('cx', cx); oval.setAttribute('cy', cy);
+    oval.setAttribute('rx', rx); oval.setAttribute('ry', ry);
+    mask.setAttribute('d', `M0 0H${W}V${H}H0Z M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`);
+  }
+
+  function renderSteps() {
+    document.querySelectorAll('#steps li').forEach((li, i) => {
+      li.className = i < stepIdx ? 'done' : (i === stepIdx && running ? 'current' : '');
+    });
+  }
+
+  function showStep() {
+    const step = STEPS[stepIdx];
+    main.textContent = PROMPTS[step];
+    hint.textContent = '';
+    arrow.hidden = !ARROWS[step];
+    arrow.textContent = ARROWS[step] || '';
+    arrow.className = 'arrow ' + step;
+    renderSteps();
+    say(PROMPTS[step]);
+    pauseUntil = Date.now() + 1200;  // give the person time to hear it and move
+    held = 0; lastHint = '';
+  }
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } });
+    } catch (e) {
+      main.textContent = 'Could not open the webcam';
+      hint.textContent = e.message + ' — close other apps using the camera (e.g. live.py) and allow camera access.';
+      return;
+    }
+    video.srcObject = stream;
+    await new Promise(r => video.readyState >= 1 ? r() : video.addEventListener('loadedmetadata', r, { once: true }));
+    layoutOverlay();
+    $('idle').hidden = true;
+    $('restart').hidden = false;
+    running = true;
+    showStep();
+    loop();
+  }
+
+  function stopCamera() {
+    running = false;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+
+  function grabFrame() {
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    return new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+  }
+
+  async function loop() {
+    while (running) {
+      if (Date.now() < pauseUntil || !video.videoWidth) { await sleep(100); continue; }
+      const step = STEPS[stepIdx];
+      const blob = await grabFrame();
+      const fd = new FormData();
+      fd.append('image', blob, 'frame.jpg');
+      fd.append('step', step);
+      if (baseline) { fd.append('base_yaw', baseline.yaw); fd.append('base_pitch', baseline.pitch); }
+      let res;
+      try {
+        const r = await fetch(CHECK_URL, { method: 'POST', body: fd });
+        res = await r.json();
+        if (!r.ok) { main.textContent = 'Problem on the server'; hint.textContent = res.message; stopCamera(); return; }
+      } catch (e) {
+        hint.textContent = 'Lost connection to the dashboard — is dashboard.py still running?';
+        await sleep(1000); continue;
+      }
+      if (!running) return;
+      $('debug').textContent = res.yaw == null ? '' : `yaw ${res.yaw.toFixed(2)} · pitch ${res.pitch.toFixed(2)}`;
+
+      if (res.ok) {
+        held += 1;
+        setOval('good');
+        hint.textContent = res.message;
+        if (held >= HOLD) accept(step, blob, res);
+      } else {
+        held = 0;
+        setOval('bad');
+        hint.textContent = res.message;
+        const now = Date.now();
+        if (res.message !== lastHint) { lastHint = res.message; hintSince = now; }
+        else if (now - hintSince > 2500 && now - lastSpokenAt > 5000) say(res.message);
+      }
+      await sleep(120);
+    }
+  }
+
+  function accept(step, blob, res) {
+    captured[step] = new File([blob], step + '.jpg', { type: 'image/jpeg' });
+    if (step === 'straight') baseline = { yaw: res.yaw, pitch: res.pitch };
+    const shot = document.querySelector(`#steps li[data-step="${step}"] .shot`);
+    shot.style.backgroundImage = `url(${URL.createObjectURL(blob)})`;
+    const fb = $('flashbox'); fb.classList.remove('on'); void fb.offsetWidth; fb.classList.add('on');
+    stepIdx += 1;
+    setOval('idle');
+    if (stepIdx >= STEPS.length) return finish();
+    showStep();
+  }
+
+  function finish() {
+    stopCamera();
+    renderSteps();
+    arrow.hidden = true;
+    main.textContent = 'All 4 photos captured ✓';
+    hint.textContent = 'Tick the consent box and press Register.';
+    say('All four photos captured. Tick the consent box and press Register.');
+    $('idle').hidden = false;
+    $('idle').querySelector('small').textContent = 'Done. Press “Start over” to retake.';
+    $('startcam').hidden = true;
+  }
+
+  function restart() {
+    stopCamera();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    stepIdx = 0; held = 0; baseline = null; captured = {};
+    document.querySelectorAll('#steps .shot').forEach(s => s.style.backgroundImage = '');
+    $('startcam').hidden = false;
+    setOval('idle');
+    startCamera();
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  $('startcam').onclick = startCamera;
+  $('restart').onclick = restart;
+  setOval('idle');
+
+  $('regform').addEventListener('submit', e => {
+    const shots = STEPS.filter(s => captured[s]).map(s => captured[s]);
+    if (!shots.length && !fileInput.files.length) {
+      e.preventDefault();
+      main.textContent = 'Capture the 4 photos first';
+      hint.textContent = 'Press “Start camera” and follow the instructions.';
+      return;
+    }
+    if (shots.length && shots.length < STEPS.length && !confirm('Only ' + shots.length + ' of 4 photos captured. Register anyway?')) {
+      e.preventDefault(); return;
+    }
+    stopCamera();
+    const dt = new DataTransfer();
+    for (const f of fileInput.files) dt.items.add(f);
+    for (const f of shots) dt.items.add(f);
+    fileInput.files = dt.files;
+  });
+})();
+</script>
+{% else %}
+<script>
+// Check each chosen photo for a usable face before submitting (nothing is stored).
+(function () {
+  const zone = document.getElementById('photo-zone');
+  const list = document.getElementById('photo-checks');
+  zone.addEventListener('files-changed', async ev => {
+    list.replaceChildren();
+    for (const f of ev.detail) {
+      const li = document.createElement('li'); li.textContent = f.name + ': checking…'; list.append(li);
+      const fd = new FormData(); fd.append('image', f);
+      try {
+        const r = await fetch('{{ url_for("api_photo_check") }}', { method: 'POST', body: fd });
+        const d = await r.json();
+        li.textContent = f.name + ': ' + d.message;
+        li.className = d.ok ? 'ok' : 'bad';
+      } catch (e) { li.textContent = f.name + ': could not check'; }
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

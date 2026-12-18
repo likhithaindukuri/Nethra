@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, avatar, timeline_rail, summary_strip %}
+{% set is_person = kind == 'person' %}
+{% block title %}{{ profile.name if is_person else 'Visitor ' ~ profile.visitor_id }}{% endblock %}
+{% block heading %}{{ profile.name if is_person else 'Visitor ' ~ profile.visitor_id }}{% endblock %}
+{% block sub %}
+  {% if is_person %}
+    <p class="lede">Registered person, {{ profile.person_id }}</p>
+  {% else %}
+    <p class="lede">Unregistered visitor, tracked since {{ profile.first_seen_at|day|lower if profile.first_seen_at|day in ('Today', 'Yesterday') else profile.first_seen_at|day }}</p>
+  {% endif %}
+{% endblock %}
+{% block actions %}
+  {% if is_person %}
+    <a class="btn ghost" href="{{ url_for('logs', person_id=profile.person_id) }}">{{ icon('logs', 17) }} Open in logs</a>
+  {% else %}
+    <a class="btn ghost" href="{{ url_for('logs', visitor_id=profile.visitor_id) }}">{{ icon('logs', 17) }} Open in logs</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+<section class="profile">
+  <aside class="panel id-card">
+    {{ avatar(profile.thumb_key, profile.name if is_person else None, 'xl', not is_person) }}
+    {% if is_person %}
+      <dl class="kv">
+        <dt>Person ID</dt><dd>{{ profile.person_id }}</dd>
+        <dt>Registered</dt><dd>{{ profile.created_at|day }}, {{ profile.created_at|clock }}</dd>
+        <dt>Method</dt><dd>{{ reg_methods.get(profile.reg_method or 'camera') }}</dd>
+        <dt>Face samples</dt><dd>{{ profile.samples }}</dd>
+        <dt>Consent</dt><dd>{{ profile.consent_status|capitalize }}{% if profile.consent_note %}<br><small class="muted">{{ profile.consent_note }}</small>{% endif %}</dd>
+      </dl>
+      <form method="post" action="{{ url_for('delete_person', person_id=profile.person_id) }}"
+            onsubmit="return confirm('Delete {{ profile.name|e }} and all their face data?');">
+        <button class="btn danger-ghost full" type="submit">{{ icon('trash', 16) }} Delete person</button>
+      </form>
+    {% else %}
+      <dl class="kv">
+        <dt>Visitor ID</dt><dd>{{ profile.visitor_id }}</dd>
+        <dt>First seen</dt><dd>{{ profile.first_seen_at|day }}, {{ profile.first_seen_at|clock }}</dd>
+        <dt>Last seen</dt><dd>{{ profile.last_seen_at|day }}, {{ profile.last_seen_at|clock }}</dd>
+        <dt>Logged sightings</dt><dd>{{ profile.events }}</dd>
+      </dl>
+      <details class="reg-visitor" id="register">
+        <summary class="btn full">{{ icon('register', 16) }} Register this visitor</summary>
+        <form method="post" action="{{ url_for('visitor_register', visitor_id=profile.visitor_id) }}" class="stack">
+          <p class="small muted">Uses their saved camera snapshots. Their past sightings will show the new name.</p>
+          <label>Full name <input name="name" required maxlength="100" autocomplete="off"></label>
+          <label>Consent note <input name="note" maxlength="200" placeholder="e.g. agreed at reception, 11 Nov"></label>
+          <label class="check"><input type="checkbox" name="consent" required> This person agreed to be registered.</label>
+          <label class="check"><input type="checkbox" name="allow_duplicate"> Allow even if the face matches someone registered</label>
+          <button class="btn full" type="submit">Register as person</button>
+        </form>
+      </details>
+      <form method="post" action="{{ url_for('visitor_delete', visitor_id=profile.visitor_id) }}"
+            onsubmit="return confirm('Forget visitor {{ profile.visitor_id }} and delete their snapshots?');">
+        <button class="btn danger-ghost full" type="submit">{{ icon('trash', 16) }} Forget this visitor</button>
+      </form>
+    {% endif %}
+  </aside>
+
+  <div class="panel">
+    <div class="panel-head"><h2>{{ icon('clock') }} Where and when</h2></div>
+    {% if summary %}
+      {{ summary_strip(summary) }}
+      {{ timeline_rail(logs) }}
+    {% else %}
+      <div class="empty-state slim"><p>Not seen by any camera yet.{% if is_person %} The first time they pass a camera, it shows up here.{% endif %}</p></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>if (location.hash === '#register') { const d = document.getElementById('register'); if (d) { d.open = true; d.querySelector('input[name=name]').focus(); } }</script>
+{% endblock %}
